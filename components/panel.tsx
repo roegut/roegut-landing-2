@@ -250,7 +250,6 @@ function Radar({ clave }: { clave: string }) {
   const [distrito, setDistrito] = useState("Barranco")
   const [aviso, setAviso] = useState("")
   const [ocupado, setOcupado] = useState(false)
-  const ferias = tipo === "Pop Up para evento"
   const buscar = async () => {
     setOcupado(true)
     setAviso("")
@@ -271,13 +270,11 @@ function Radar({ clave }: { clave: string }) {
           <select className={campo} value={tipo} onChange={(e) => setTipo(e.target.value)}>
             <option value="Gastronómica">Restaurantes, bares y cafés</option>
             <option value="Producto">Tiendas y marcas</option>
-            <option value="Pop Up para evento">Ferias para el Pop Up</option>
           </select>
         </label>
         <label>
           <span className={rotulo}>Distrito</span>
-          <select className={campo} value={ferias ? "" : distrito} disabled={ferias} onChange={(e) => setDistrito(e.target.value)}>
-            {ferias && <option value="">Todo Lima</option>}
+          <select className={campo} value={distrito} onChange={(e) => setDistrito(e.target.value)}>
             {DISTRITOS.map((d) => <option key={d}>{d}</option>)}
           </select>
         </label>

@@ -100,7 +100,7 @@ en el historial de Git si se quiere recuperar.
 | Flujo de n8n | Qué hace |
 |---|---|
 | Roegut · Fichas de sesión | Recibe `/webhook/roegut-ficha`, guarda, sube fotos a Drive, avisa por Telegram y recuerda a las 8 pm lo del día siguiente |
-| Roegut · Radar de clientes | De lunes a viernes a las 9 am, o desde el panel: busca locales en OpenStreetMap, los investiga con Gemini, confirma contactos y los deja en el CRM. Nunca envía mensajes |
+| Roegut · Radar de clientes | De lunes a viernes a las 9 am, o desde el panel: busca locales en OpenStreetMap, abre su web, Gemini mira sus fotos y redacta un mensaje, y los deja en el CRM. Nunca envía mensajes |
 | Roegut · CRM y agenda | `/webhook/roegut-panel` (listar, sesion, cliente, importar) y el calendario `/webhook/roegut-agenda` |
 
 **La clave del panel está en la tabla `roegut_config`, fila `panel`. Nunca aquí:
