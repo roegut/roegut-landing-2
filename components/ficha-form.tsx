@@ -11,19 +11,20 @@ import { buildWhatsAppLink } from "@/lib/whatsapp"
 const MAX_FOTOS = 6
 const BORRADOR = "roegut-ficha-2"
 const USOS = ["Instagram / TikTok", "LinkedIn", "Página web", "Carta o delivery", "Tienda online", "Impresión", "Prensa / casting", "Personal o regalo"]
+const ESTILOS = ["Naturales", "Elegantes", "Con carácter", "Íntimas", "Divertidas", "Oscuras", "Luminosas", "Con mucho color", "Blanco y negro", "Experimentales"]
 const LUGARES = ["En tu estudio", "En mi local o casa", "En exteriores", "En mi evento"]
 const PUBLICAR = ["Sí, puedes publicarlas", "Pregúntame antes", "Prefiero que no"]
 const HORAS = Array.from({ length: 23 }, (_, i) => `${String(9 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`)
 
 const VACIA = {
   nombre: "", whatsapp: "", correo: "", tipo: "", motivo: "", historia: "", lugar: "", direccion: "", fecha: "", hora: "",
-  personas: "", objetivo: "", usos: [] as string[], estilo: "", enlaces: "", extra: "", publicar: "Pregúntame antes", acepta: false,
+  personas: "", usos: [] as string[], estilos: [] as string[], evitar: "", enlaces: "", extra: "", publicar: "Pregúntame antes", acepta: false,
 }
 type Datos = typeof VACIA
 type Foto = { archivo: Blob; vista: string }
-type Paso = "nombre" | "tipo" | "motivo" | "historia" | "logro" | "usos" | "referencias" | "estilo" | "fecha" | "lugar" | "contacto" | "final"
+type Paso = "nombre" | "tipo" | "motivo" | "historia" | "usos" | "referencias" | "estilo" | "fecha" | "lugar" | "contacto" | "final"
 
-const TODOS: Paso[] = ["nombre", "tipo", "motivo", "historia", "logro", "usos", "referencias", "estilo", "fecha", "lugar", "contacto", "final"]
+const TODOS: Paso[] = ["nombre", "tipo", "motivo", "historia", "usos", "referencias", "estilo", "fecha", "lugar", "contacto", "final"]
 
 const campo =
   "w-full bg-transparent border border-foreground/30 px-4 py-3.5 text-lg placeholder:text-muted-foreground/70 outline-none focus-visible:border-foreground focus-visible:ring-1 focus-visible:ring-foreground"
@@ -133,7 +134,6 @@ export function FichaForm() {
     if (p === "tipo" && !d.tipo) return "Elige una opción para seguir."
     if (p === "motivo" && !d.motivo) return "Elige la que más se parezca a lo tuyo."
     if (p === "historia" && d.historia.trim().length < 15) return "Cuéntame un poquito más, aunque sea una o dos frases."
-    if (p === "logro" && !soloRedes && d.objetivo.trim().length < 5) return "Con una frase me basta."
     if (p === "fecha" && (!d.fecha || d.fecha < hoy)) return "Elige una fecha desde hoy en adelante."
     if (p === "fecha" && !d.hora) return "Elige una hora."
     if (p === "lugar" && !d.lugar) return "Elige dónde las hacemos."
@@ -188,14 +188,15 @@ export function FichaForm() {
     }
     setError("")
     setEnviando(true)
-    const { usos, ...resto } = d
+    const { usos, estilos, evitar, ...resto } = d
     const cuerpo = new FormData()
     cuerpo.append(
       "datos",
       JSON.stringify({
         ...resto,
         historia: soloRedes ? "" : d.historia,
-        objetivo: d.objetivo.trim() || "Buenas fotos para sus redes",
+        objetivo: d.motivo,
+        estilo: [estilos.join(", "), evitar.trim() && `Evitar: ${evitar.trim()}`].filter(Boolean).join(". "),
         uso: soloRedes ? "Redes sociales" : usos.join(", "),
       }),
     )
@@ -245,22 +246,20 @@ export function FichaForm() {
     tipo: { reaccion: `Mucho gusto${nombreCorto ? `, ${nombreCorto}` : ""}.`, pregunta: "¿Qué tipo de fotos estás buscando?" },
     motivo: { reaccion: "Perfecto. Antes de pensar en luces y fondos, quiero entender tu idea.", pregunta: "Estas fotos son para…" },
     historia: { reaccion: motivo?.reaccion, pregunta: motivo?.historia?.pregunta || "Cuéntame tu historia", ayuda: motivo?.historia?.ayuda },
-    logro: { reaccion: soloRedes ? motivo?.reaccion : "Gracias por contármelo. Ya me voy haciendo una idea.", pregunta: motivo?.logro.pregunta || "¿Qué quieres lograr?", ayuda: motivo?.logro.ayuda },
-    usos: { reaccion: "Eso me ayuda mucho a pensar las tomas.", pregunta: "¿Dónde las vas a usar?", ayuda: "Marca todas las que quieras." },
-    referencias: { reaccion: "Anotado. Ahora vamos a lo visual.", pregunta: "¿Tienes fotos que te gusten?", ayuda: `Por la luz, la pose, el color o la actitud. Hasta ${MAX_FOTOS}.` },
-    estilo: { reaccion: fotos.length || d.enlaces.trim() ? "Gracias, las voy a revisar con calma." : "No hay problema, llevo ideas yo.", pregunta: "¿Cómo quieres que se sientan? ¿Hay algo que prefieras evitar?" },
+    usos: { reaccion: "Gracias por contármelo. Ya me voy haciendo una idea.", pregunta: "¿Dónde las vas a usar?", ayuda: "Marca todas las que quieras." },
+    referencias: { reaccion: soloRedes ? "Perfecto, directo al punto." : "Anotado. Ahora vamos a lo visual.", pregunta: "¿Tienes fotos que te gusten?", ayuda: `Por la luz, la pose, el color o la actitud. Hasta ${MAX_FOTOS}.` },
+    estilo: { reaccion: fotos.length || d.enlaces.trim() ? "Gracias, las voy a revisar con calma." : "No hay problema, llevo ideas yo.", pregunta: "¿Cómo quieres que se sientan?", ayuda: "Toca las que vayan contigo." },
     fecha: { reaccion: "Ya tengo clara la dirección. Veamos la agenda.", pregunta: "¿Cuándo te gustaría hacerlas?", ayuda: "Es tu fecha ideal. Yo te la confirmo por WhatsApp." },
     lugar: { reaccion: "Tomo nota de la fecha.", pregunta: "¿Dónde las hacemos?" },
     contacto: { reaccion: "Muy bien, ya casi terminamos.", pregunta: "¿A qué número te escribo?" },
     final: { reaccion: `Gracias${nombreCorto ? `, ${nombreCorto}` : ""}. Con esto puedo preparar tu sesión.`, pregunta: "¿Algo más que deba saber?" },
   }
 
-  const opcional = paso === "usos" || paso === "referencias" || paso === "estilo" || (paso === "logro" && soloRedes)
+  const opcional = paso === "usos" || paso === "referencias" || paso === "estilo"
   const vacio =
     (paso === "usos" && !d.usos.length) ||
     (paso === "referencias" && !fotos.length && !d.enlaces.trim()) ||
-    (paso === "estilo" && !d.estilo.trim()) ||
-    (paso === "logro" && !d.objetivo.trim())
+    (paso === "estilo" && !d.estilos.length && !d.evitar.trim())
   const t = textos[paso]
 
   return (
@@ -337,11 +336,7 @@ export function FichaForm() {
               )}
 
               {paso === "historia" && (
-                <textarea aria-labelledby="pregunta" rows={8} maxLength={2000} className={campo} value={d.historia} onChange={(e) => poner("historia", e.target.value)} placeholder={motivo?.historia?.ejemplo} />
-              )}
-
-              {paso === "logro" && (
-                <textarea aria-labelledby="pregunta" rows={4} maxLength={1500} className={campo} value={d.objetivo} onChange={(e) => poner("objetivo", e.target.value)} placeholder={motivo?.logro.ejemplo} />
+                <textarea aria-labelledby="pregunta" rows={6} maxLength={2000} className={campo} value={d.historia} onChange={(e) => poner("historia", e.target.value)} placeholder={motivo?.historia?.ejemplo} />
               )}
 
               {paso === "usos" && (
@@ -402,7 +397,19 @@ export function FichaForm() {
               )}
 
               {paso === "estilo" && (
-                <textarea aria-labelledby="pregunta" rows={4} maxLength={800} className={campo} value={d.estilo} onChange={(e) => poner("estilo", e.target.value)} placeholder="Ej.: oscuras y elegantes. No me gusta posar sonriendo" />
+                <div className="flex flex-col gap-6">
+                  <div role="group" aria-labelledby="pregunta" className="flex flex-wrap gap-2">
+                    {ESTILOS.map((u) => (
+                      <Opcion key={u} tipo="checkbox" activa={d.estilos.includes(u)} onClick={() => poner("estilos", d.estilos.includes(u) ? d.estilos.filter((x) => x !== u) : [...d.estilos, u])}>
+                        {u}
+                      </Opcion>
+                    ))}
+                  </div>
+                  <div>
+                    <label htmlFor="evitar" className={rotulo}>¿Algo que prefieras evitar? (opcional)</label>
+                    <input id="evitar" maxLength={300} className={campo} value={d.evitar} onChange={(e) => poner("evitar", e.target.value)} placeholder="Ej.: posar sonriendo" />
+                  </div>
+                </div>
               )}
 
               {paso === "fecha" && (
