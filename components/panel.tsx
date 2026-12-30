@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { CalendarPlus, FolderOpen, MessageCircle, RefreshCw } from "lucide-react"
-import { enviarAlBot, fechaLarga, hoyEnLima } from "@/lib/ficha"
+import { TIPOS, enviarAlBot, fechaLarga, hoyEnLima } from "@/lib/ficha"
 
 type Fila = Record<string, string | null>
 type Sesion = Fila & { codigo: string; duracion?: any; fotos?: any }
@@ -117,11 +117,53 @@ export function Panel() {
         ))}
       </div>
       {vista === "sesiones" ? (
+        <>
+        <MandarFicha />
         <Sesiones sesiones={sesiones} abierta={abierta} setAbierta={setAbierta} guardar={guardarSesion} alConfirmar={(s) => { const c = clientes.find((x) => x.clave === s.whatsapp); if (c) guardarCliente({ clave: c.clave, etapa: "reservado" }) }} />
+        </>
       ) : (
         <Clientes clientes={clientes} guardar={guardarCliente} clave={k} />
       )}
     </div>
+  )
+}
+
+/** Arma el enlace de la ficha. Con fecha, el cliente no la vuelve a escribir. */
+function MandarFicha() {
+  const [tipo, setTipo] = useState("")
+  const [fecha, setFecha] = useState("")
+  const [hora, setHora] = useState("")
+  const [aviso, setAviso] = useState("")
+  const lista = fecha && hora
+  const q = new URLSearchParams({ ...(tipo ? { tipo } : {}), ...(lista ? { fecha, hora } : {}) }).toString()
+  const enlace = `https://roegut.com/ficha${q ? `?${q}` : ""}`
+  const texto = lista
+    ? `Hola, soy Javier, de Roegut Lab. Para tener todo listo en tu sesión del ${fechaLarga(fecha)} a las ${hora}, cuéntame un poco más aquí: ${enlace}\n\nSon unos tres minutos.`
+    : `Hola, soy Javier, de Roegut Lab. Para entender bien lo que buscas y prepararte una propuesta, cuéntame de tu sesión aquí: ${enlace}\n\nSon unos tres minutos.`
+  const copiar = async () => {
+    try { await navigator.clipboard.writeText(texto); setAviso("Copiado") } catch { setAviso("No se pudo copiar. Usa el botón de WhatsApp.") }
+  }
+  return (
+    <section className="border border-foreground/25 p-4 mt-6">
+      <h2 className="text-lg font-medium">Mandar ficha</h2>
+      <p className="text-sm text-muted-foreground mt-1">Si ya tienen fecha, ponla y el cliente no la escribe de nuevo. Si es alguien nuevo, déjala vacía.</p>
+      <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <label className="col-span-2 sm:col-span-1"><span className={rotulo}>Tipo de sesión</span>
+          <select className={campo} value={tipo} onChange={(e) => { setAviso(""); setTipo(e.target.value) }}>
+            <option value="">Que lo elija</option>
+            {TIPOS.map((t) => <option key={t.valor}>{t.valor}</option>)}
+          </select>
+        </label>
+        <label><span className={rotulo}>Fecha</span><input type="date" min={hoyEnLima()} className={campo} value={fecha} onChange={(e) => { setAviso(""); setFecha(e.target.value) }} /></label>
+        <label><span className={rotulo}>Hora</span><input type="time" className={campo} value={hora} onChange={(e) => { setAviso(""); setHora(e.target.value) }} /></label>
+      </div>
+      {!!fecha !== !!hora && <p className="mt-3 text-sm text-amber-300">Falta {fecha ? "la hora" : "la fecha"}: sin las dos, se manda la ficha para clientes nuevos.</p>}
+      <div className="mt-4 flex flex-wrap gap-2 items-center">
+        <a className={botonFuerte} href={`https://wa.me/?text=${encodeURIComponent(texto)}`} target="_blank" rel="noopener noreferrer"><MessageCircle className="h-4 w-4" /> Enviar por WhatsApp</a>
+        <button className={boton} onClick={copiar}>Copiar mensaje</button>
+        <span role="status" className="text-sm text-muted-foreground">{aviso}</span>
+      </div>
+    </section>
   )
 }
 

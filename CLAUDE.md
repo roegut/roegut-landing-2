@@ -94,6 +94,11 @@ en el historial de Git si se quiere recuperar.
   central es la historia detrás de las fotos (`lib/ficha-historias.ts`, ahí se
   editan las preguntas); quien solo quiere fotos para redes se la salta. Tono:
   cercano pero profesional, sin jerga ni emojis. Acepta el tipo ya elegido: `/ficha?tipo=Retrato`. Es el enlace que debe mandar el bot.
+  **También es para clientes que ya tienen cita**: con `?fecha=2027-01-08&hora=15:00&tipo=Retrato`
+  se salta esas preguntas y cambia los textos; con `?cita=1` pregunta qué día quedaron.
+  El enlace se arma en el panel («Mandar ficha»). Nunca lleva nombre ni teléfono.
+  Aspecto: tarjeta de vidrio sobre luces oscuras (`public/images/ficha-luces.webp`,
+  imagen propia generada por código). El fondo va oscuro a propósito: no debe distraer.
 - **/panel** es privada: sesiones con «qué necesito» e ideas, y el CRM de
   clientes. Pide clave y no se indexa.
 
