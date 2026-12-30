@@ -86,6 +86,29 @@ Al pasar de tres paquetes a seis categorías **se perdió el detalle de lo que
 incluía cada uno** (fotos entregadas, cambios de look, licencia comercial). Está
 en el historial de Git si se quiere recuperar.
 
+## Ficha de sesión y panel
+
+- **/ficha** es pública: el cliente elige sesión, sube hasta 6 referencias (se
+  achican en su teléfono), cuenta para qué son y propone fecha. Acepta el tipo ya
+  elegido: `/ficha?tipo=Retrato`. Es el enlace que debe mandar el bot.
+- **/panel** es privada: sesiones con «qué necesito» e ideas, y el CRM de
+  clientes. Pide clave y no se indexa.
+
+**Los datos no viven en esta web ni en Vercel**: están en n8n
+(`bot.roegut.com`), tablas `roegut_sesiones` y `roegut_clientes`.
+
+| Flujo de n8n | Qué hace |
+|---|---|
+| Roegut · Fichas de sesión | Recibe `/webhook/roegut-ficha`, guarda, sube fotos a Drive, avisa por Telegram y recuerda a las 8 pm lo del día siguiente |
+| Roegut · CRM y agenda | `/webhook/roegut-panel` (listar, sesion, cliente, importar) y el calendario `/webhook/roegut-agenda` |
+
+**La clave del panel está en la tabla `roegut_config`, fila `panel`. Nunca aquí:
+este repositorio es público.** Cambiarla cambia también el enlace del calendario,
+así que hay que volver a suscribirse desde el botón «Al calendario».
+
+Los tipos de sesión de `lib/ficha.ts` tienen que coincidir con la lista `TIPOS`
+del nodo «Revisar ficha». Si Drive falla, las fotos llegan por Telegram.
+
 ## SEO
 
 - `lib/site.ts` concentra nombre, teléfono, correo y redes. Cambiar ahí se
