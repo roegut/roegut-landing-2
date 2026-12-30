@@ -2,28 +2,32 @@
 
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { ImagePlus, MessageCircle, X } from "lucide-react"
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import { ArrowLeft, ImagePlus, MessageCircle, X } from "lucide-react"
 import { TIPOS, enviarAlBot, fechaLarga, hoyEnLima } from "@/lib/ficha"
+import { MOTIVOS, SOLO_REDES } from "@/lib/ficha-historias"
 import { buildWhatsAppLink } from "@/lib/whatsapp"
 
 const MAX_FOTOS = 6
-const BORRADOR = "roegut-ficha"
+const BORRADOR = "roegut-ficha-2"
 const USOS = ["Instagram / TikTok", "LinkedIn", "Página web", "Carta o delivery", "Tienda online", "Impresión", "Prensa / casting", "Personal o regalo"]
 const LUGARES = ["En tu estudio", "En mi local o casa", "En exteriores", "En mi evento"]
 const PUBLICAR = ["Sí, puedes publicarlas", "Pregúntame antes", "Prefiero que no"]
 const HORAS = Array.from({ length: 23 }, (_, i) => `${String(9 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`)
 
 const VACIA = {
-  nombre: "", whatsapp: "", correo: "", tipo: "", lugar: "En tu estudio", direccion: "", fecha: "", hora: "",
+  nombre: "", whatsapp: "", correo: "", tipo: "", motivo: "", historia: "", lugar: "", direccion: "", fecha: "", hora: "",
   personas: "", objetivo: "", usos: [] as string[], estilo: "", enlaces: "", extra: "", publicar: "Pregúntame antes", acepta: false,
 }
 type Datos = typeof VACIA
 type Foto = { archivo: Blob; vista: string }
+type Paso = "nombre" | "tipo" | "motivo" | "historia" | "logro" | "usos" | "referencias" | "estilo" | "fecha" | "lugar" | "contacto" | "final"
+
+const TODOS: Paso[] = ["nombre", "tipo", "motivo", "historia", "logro", "usos", "referencias", "estilo", "fecha", "lugar", "contacto", "final"]
 
 const campo =
-  "w-full bg-transparent border border-foreground/25 px-3 py-3 text-base placeholder:text-muted-foreground/70 outline-none focus-visible:border-foreground focus-visible:ring-1 focus-visible:ring-foreground"
+  "w-full bg-transparent border border-foreground/30 px-4 py-3.5 text-lg placeholder:text-muted-foreground/70 outline-none focus-visible:border-foreground focus-visible:ring-1 focus-visible:ring-foreground"
 const rotulo = "block text-sm font-medium mb-2"
-const ayuda = "text-sm text-muted-foreground mb-2"
 
 /** Achica la foto en el teléfono: una referencia no necesita 12 MB. */
 async function achicar(archivo: File): Promise<Foto> {
@@ -55,8 +59,8 @@ function Opcion({ activa, onClick, children, tipo = "radio" }: { activa: boolean
       role={tipo}
       aria-checked={activa}
       onClick={onClick}
-      className={`text-left border px-3 py-3 min-h-11 text-sm transition-colors ${
-        activa ? "bg-primary text-primary-foreground border-primary" : "border-foreground/25 hover:border-foreground/60"
+      className={`text-left border px-4 py-3 min-h-12 transition-colors ${
+        activa ? "bg-primary text-primary-foreground border-primary" : "border-foreground/30 hover:border-foreground/70"
       }`}
     >
       {children}
@@ -64,17 +68,10 @@ function Opcion({ activa, onClick, children, tipo = "radio" }: { activa: boolean
   )
 }
 
-function Bloque({ titulo, children }: { titulo: string; children: React.ReactNode }) {
-  return (
-    <section className="border-t border-foreground/20 pt-8 mt-10 flex flex-col gap-7">
-      <h2 className="font-serif text-2xl md:text-3xl tracking-tight">{titulo}</h2>
-      {children}
-    </section>
-  )
-}
-
 export function FichaForm() {
   const [d, setD] = useState<Datos>(VACIA)
+  const [paso, setPaso] = useState<Paso>("nombre")
+  const [adelante, setAdelante] = useState(true)
   const [fotos, setFotos] = useState<Foto[]>([])
   const [hoy, setHoy] = useState("")
   const [enviando, setEnviando] = useState(false)
@@ -82,30 +79,83 @@ export function FichaForm() {
   const [error, setError] = useState("")
   const [codigo, setCodigo] = useState("")
   const trampa = useRef<HTMLInputElement>(null)
+  const titulo = useRef<HTMLHeadingElement>(null)
   const listo = useRef(false)
+  const movido = useRef(false)
+  const quieto = useReducedMotion()
+
+  const motivo = MOTIVOS.find((m) => m.valor === d.motivo)
+  const soloRedes = d.motivo === SOLO_REDES
+  const nombreCorto = d.nombre.trim().split(" ")[0]
+
+  // Quien solo quiere fotos para redes no ve ni la historia ni la pregunta de dónde las usará.
+  const pasos = TODOS.filter((p) => !(soloRedes && (p === "historia" || p === "usos")))
+  const indice = Math.max(0, pasos.indexOf(paso))
+  const avance = Math.round((indice / pasos.length) * 100)
 
   // El borrador se queda en el teléfono del cliente por si cierra la página.
   // El bot puede mandar el tipo ya elegido: /ficha?tipo=Retrato
   useEffect(() => {
     setHoy(hoyEnLima())
-    let previo: Partial<Datos> = {}
+    let previo: { d?: Partial<Datos>; paso?: Paso } = {}
     try {
       previo = JSON.parse(localStorage.getItem(BORRADOR) || "{}")
     } catch {}
     const pedido = new URLSearchParams(window.location.search).get("tipo")?.toLowerCase()
     const tipo = TIPOS.find((t) => t.valor.toLowerCase() === pedido)?.valor
-    setD((x) => ({ ...x, ...previo, acepta: false, ...(tipo ? { tipo } : {}) }))
+    setD((x) => ({ ...x, ...previo.d, acepta: false, ...(tipo ? { tipo } : {}) }))
+    if (previo.paso && TODOS.includes(previo.paso)) setPaso(previo.paso)
     listo.current = true
   }, [])
 
   useEffect(() => {
     if (!listo.current || codigo) return
     try {
-      localStorage.setItem(BORRADOR, JSON.stringify(d))
+      localStorage.setItem(BORRADOR, JSON.stringify({ d, paso }))
     } catch {}
-  }, [d, codigo])
+  }, [d, paso, codigo])
 
-  const poner = <K extends keyof Datos>(k: K, v: Datos[K]) => setD((x) => ({ ...x, [k]: v }))
+  const poner = <K extends keyof Datos>(k: K, v: Datos[K]) => {
+    setError("")
+    setD((x) => ({ ...x, [k]: v }))
+  }
+
+  const mover = (p: Paso, haciaAdelante: boolean) => {
+    setError("")
+    setAdelante(haciaAdelante)
+    movido.current = true
+    setPaso(p)
+    window.scrollTo({ top: 0 })
+  }
+
+  const falta = (p: Paso): string => {
+    if (p === "nombre" && d.nombre.trim().length < 2) return "Dime cómo te llamas."
+    if (p === "tipo" && !d.tipo) return "Elige una opción para seguir."
+    if (p === "motivo" && !d.motivo) return "Elige la que más se parezca a lo tuyo."
+    if (p === "historia" && d.historia.trim().length < 15) return "Cuéntame un poquito más, aunque sea una o dos frases."
+    if (p === "logro" && !soloRedes && d.objetivo.trim().length < 5) return "Con una frase me basta."
+    if (p === "fecha" && (!d.fecha || d.fecha < hoy)) return "Elige una fecha desde hoy en adelante."
+    if (p === "fecha" && !d.hora) return "Elige una hora."
+    if (p === "lugar" && !d.lugar) return "Elige dónde las hacemos."
+    if (p === "contacto" && d.whatsapp.replace(/\D/g, "").length < 9) return "Revisa tu número de WhatsApp."
+    if (p === "final" && !d.acepta) return "Falta aceptar el uso de tus datos."
+    return ""
+  }
+
+  const seguir = () => {
+    if (cargando) return
+    const f = falta(paso)
+    if (f) return setError(f)
+    if (paso === "final") return enviar()
+    mover(pasos[indice + 1], true)
+  }
+
+  // En las preguntas de una sola respuesta, tocar ya es responder.
+  const elegir = (k: "tipo" | "motivo", v: string) => {
+    poner(k, v)
+    const lista = k === "motivo" ? TODOS.filter((p) => !(v === SOLO_REDES && (p === "historia" || p === "usos"))) : pasos
+    setTimeout(() => mover(lista[lista.indexOf(k) + 1], true), quieto ? 0 : 220)
+  }
 
   const agregarFotos = async (lista: FileList | null) => {
     if (!lista?.length) return
@@ -127,23 +177,28 @@ export function FichaForm() {
     else if (lista.length > libres) setError(`Máximo ${MAX_FOTOS} fotos. El resto puedes pegarlo como enlace.`)
   }
 
-  const enviar = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (enviando || cargando) return
-    const falta =
-      (!d.tipo && "Elige un tipo de sesión.") ||
-      (d.objetivo.trim().length < 5 && "Cuéntame qué quieres lograr con las fotos.") ||
-      (!d.fecha && "Elige una fecha.") ||
-      (!d.hora && "Elige una hora.") ||
-      (d.nombre.trim().length < 2 && "Falta tu nombre.") ||
-      (d.whatsapp.replace(/\D/g, "").length < 9 && "Revisa tu número de WhatsApp.") ||
-      (!d.acepta && "Falta aceptar el uso de tus datos.")
-    if (falta) return setError(falta)
+  const enviar = async () => {
+    if (enviando) return
+    // Si volvió atrás y cambió algo, puede haber quedado un paso anterior sin responder.
+    const roto = pasos.find((p) => falta(p))
+    if (roto) {
+      const texto = falta(roto)
+      mover(roto, false)
+      return setError(texto)
+    }
     setError("")
     setEnviando(true)
     const { usos, ...resto } = d
     const cuerpo = new FormData()
-    cuerpo.append("datos", JSON.stringify({ ...resto, uso: usos.join(", ") }))
+    cuerpo.append(
+      "datos",
+      JSON.stringify({
+        ...resto,
+        historia: soloRedes ? "" : d.historia,
+        objetivo: d.objetivo.trim() || "Buenas fotos para sus redes",
+        uso: soloRedes ? "Redes sociales" : usos.join(", "),
+      }),
+    )
     cuerpo.append("web", trampa.current?.value || "")
     fotos.forEach((f, i) => cuerpo.append(`foto${i}`, f.archivo, `referencia-${i + 1}.jpg`))
     const r = await enviarAlBot("roegut-ficha", cuerpo)
@@ -158,13 +213,15 @@ export function FichaForm() {
 
   if (codigo) {
     return (
-      <div className="py-10">
-        <h1 className="font-serif text-4xl md:text-5xl tracking-tight">Ya tengo tu ficha, {d.nombre.trim().split(" ")[0]}.</h1>
+      <div className="py-16">
+        <h1 className="font-serif text-4xl md:text-5xl tracking-tight text-balance">
+          {soloRedes ? `Listo, ${nombreCorto}. Ya tengo todo.` : `Gracias por contármelo, ${nombreCorto}.`}
+        </h1>
         <p className="mt-6 text-lg">
           Pediste <strong>{d.tipo}</strong> para el <strong>{fechaLarga(d.fecha)}</strong> a las <strong>{d.hora}</strong>.
         </p>
         <p className="mt-4 text-muted-foreground max-w-prose">
-          La fecha queda reservada cuando te la confirme por WhatsApp. Voy a revisar tus referencias y te escribo con la propuesta.
+          {soloRedes ? "Voy a revisar tu ficha" : "Voy a leer tu historia con calma"} y te escribo por WhatsApp con ideas y la propuesta. La fecha queda reservada cuando te la confirme.
         </p>
         <p className="mt-4 text-sm text-muted-foreground">Tu código: {codigo}</p>
         <div className="mt-8 flex flex-wrap gap-3">
@@ -174,7 +231,7 @@ export function FichaForm() {
           >
             <MessageCircle className="h-4 w-4" /> Escribir por WhatsApp
           </a>
-          <Link href="/" className="inline-flex items-center border border-foreground/25 px-5 py-3 text-sm">
+          <Link href="/" className="inline-flex items-center border border-foreground/30 px-5 py-3 text-sm">
             Ver el portafolio
           </Link>
         </div>
@@ -182,151 +239,252 @@ export function FichaForm() {
     )
   }
 
-  const fuera = d.lugar !== "En tu estudio"
+  // Lo que dice Javier en cada pantalla: primero responde a lo anterior, después pregunta.
+  const textos: Record<Paso, { reaccion?: string; pregunta: string; ayuda?: string }> = {
+    nombre: { reaccion: "Hola, soy Javier, el fotógrafo de Roegut Lab. Quiero conocerte un poco antes de tu sesión; son unos tres minutos.", pregunta: "¿Cómo te llamas?" },
+    tipo: { reaccion: `Mucho gusto${nombreCorto ? `, ${nombreCorto}` : ""}.`, pregunta: "¿Qué tipo de fotos estás buscando?" },
+    motivo: { reaccion: "Perfecto. Antes de pensar en luces y fondos, quiero entender el porqué.", pregunta: "¿Qué hay detrás de estas fotos?" },
+    historia: { reaccion: motivo?.reaccion, pregunta: motivo?.historia?.pregunta || "Cuéntame tu historia", ayuda: motivo?.historia?.ayuda },
+    logro: { reaccion: soloRedes ? motivo?.reaccion : "Gracias por contármelo. Ya me voy haciendo una idea.", pregunta: motivo?.logro.pregunta || "¿Qué quieres lograr?", ayuda: motivo?.logro.ayuda },
+    usos: { reaccion: "Eso me ayuda mucho a pensar las tomas.", pregunta: "¿Dónde las vas a usar?", ayuda: "Marca todas las que quieras." },
+    referencias: { reaccion: "Anotado. Ahora vamos a lo visual.", pregunta: "¿Tienes fotos que te gusten?", ayuda: `Por la luz, la pose, el color o la actitud. Hasta ${MAX_FOTOS}.` },
+    estilo: { reaccion: fotos.length || d.enlaces.trim() ? "Gracias, las voy a revisar con calma." : "No hay problema, llevo ideas yo.", pregunta: "¿Cómo quieres que se sientan? ¿Hay algo que prefieras evitar?" },
+    fecha: { reaccion: "Ya tengo clara la dirección. Veamos la agenda.", pregunta: "¿Cuándo te gustaría hacerlas?", ayuda: "Es tu fecha ideal. Yo te la confirmo por WhatsApp." },
+    lugar: { reaccion: "Tomo nota de la fecha.", pregunta: "¿Dónde las hacemos?" },
+    contacto: { reaccion: "Muy bien, ya casi terminamos.", pregunta: "¿A qué número te escribo?" },
+    final: { reaccion: `Gracias${nombreCorto ? `, ${nombreCorto}` : ""}. Con esto puedo preparar tu sesión.`, pregunta: "¿Algo más que deba saber?" },
+  }
+
+  const opcional = paso === "usos" || paso === "referencias" || paso === "estilo" || (paso === "logro" && soloRedes)
+  const vacio =
+    (paso === "usos" && !d.usos.length) ||
+    (paso === "referencias" && !fotos.length && !d.enlaces.trim()) ||
+    (paso === "estilo" && !d.estilo.trim()) ||
+    (paso === "logro" && !d.objetivo.trim())
+  const t = textos[paso]
 
   return (
-    <form onSubmit={enviar} noValidate>
-      <Link href="/" className="text-sm text-muted-foreground hover:text-foreground">
-        ← Roegut Lab
-      </Link>
-      <h1 className="mt-6 font-serif text-4xl md:text-5xl tracking-tight text-balance">Cuéntame tu sesión</h1>
-      <p className="mt-4 text-muted-foreground max-w-prose">
-        Con esto preparo la luz, el fondo y las ideas antes de verte. Toma unos tres minutos.
-      </p>
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault()
+        seguir()
+      }}
+      className="min-h-[calc(100dvh-5rem)] flex flex-col"
+    >
+      <div className="sticky top-0 z-10 bg-background pt-2 pb-4">
+        <div className="flex items-center justify-between min-h-11">
+          {indice > 0 ? (
+            <button type="button" onClick={() => mover(pasos[indice - 1], false)} className="inline-flex items-center gap-2 text-sm min-h-11 pr-4">
+              <ArrowLeft className="h-4 w-4" /> Atrás
+            </button>
+          ) : (
+            <Link href="/" className="inline-flex items-center gap-2 text-sm min-h-11 pr-4">
+              <ArrowLeft className="h-4 w-4" /> Roegut Lab
+            </Link>
+          )}
+          <span className="text-sm tabular-nums font-medium">{avance}%</span>
+        </div>
+        <div role="progressbar" aria-label="Avance de tu ficha" aria-valuemin={0} aria-valuemax={100} aria-valuenow={avance} className="h-1.5 bg-foreground/15 overflow-hidden">
+          <motion.div className="h-full w-full bg-foreground origin-left" initial={false} animate={{ scaleX: Math.max(avance, 2) / 100 }} transition={{ duration: quieto ? 0 : 0.45, ease: [0.22, 1, 0.36, 1] }} />
+        </div>
+      </div>
 
-      <Bloque titulo="Qué necesitas">
-        <div role="radiogroup" aria-label="Tipo de sesión" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {TIPOS.map((t) => (
-            <Opcion key={t.valor} activa={d.tipo === t.valor} onClick={() => poner("tipo", t.valor)}>
-              <span className="block font-medium text-base">{t.valor}</span>
-              <span className="block opacity-70">{t.detalle}</span>
-            </Opcion>
-          ))}
-        </div>
-        <div>
-          <label htmlFor="objetivo" className={rotulo}>¿Qué quieres lograr con estas fotos?</label>
-          <textarea id="objetivo" rows={4} maxLength={1500} className={campo} value={d.objetivo} onChange={(e) => poner("objetivo", e.target.value)} placeholder="Ej.: estoy lanzando mi marca y quiero verme cercana, pero seria" />
-        </div>
-        <div>
-          <span className={rotulo}>¿Dónde las vas a usar?</span>
-          <div role="group" aria-label="Dónde las vas a usar" className="flex flex-wrap gap-2">
-            {USOS.map((u) => (
-              <Opcion key={u} tipo="checkbox" activa={d.usos.includes(u)} onClick={() => poner("usos", d.usos.includes(u) ? d.usos.filter((x) => x !== u) : [...d.usos, u])}>
-                {u}
-              </Opcion>
-            ))}
-          </div>
-        </div>
-      </Bloque>
+      <div className="flex-1 pt-8 md:pt-14 overflow-x-clip">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={paso}
+            initial={quieto ? false : { opacity: 0, x: adelante ? 32 : -32 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={quieto ? undefined : { opacity: 0, x: adelante ? -32 : 32 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            onAnimationStart={() => {
+              // El lector de pantalla anuncia la pregunta nueva, sin abrir el teclado del celular.
+              if (movido.current) titulo.current?.focus({ preventScroll: true })
+            }}
+          >
+            {t.reaccion && <p className="mb-5 text-lg text-foreground/80 max-w-prose">{t.reaccion}</p>}
+            <h1 ref={titulo} tabIndex={-1} id="pregunta" className="font-serif text-3xl md:text-5xl tracking-tight text-balance outline-none">
+              {t.pregunta}
+            </h1>
+            {t.ayuda && <p className="mt-3 text-muted-foreground max-w-prose">{t.ayuda}</p>}
 
-      <Bloque titulo="Tus referencias">
-        <div>
-          <span className={rotulo}>Fotos que te gustan (hasta {MAX_FOTOS})</span>
-          <p className={ayuda}>Por la luz, la pose, el color o la actitud. No tienen que ser iguales entre sí.</p>
-          <div className="grid grid-cols-3 gap-2">
-            {fotos.map((f, i) => (
-              <div key={f.vista} className="relative aspect-square">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={f.vista} alt={`Referencia ${i + 1}`} className="h-full w-full object-cover" />
-                <button
-                  type="button"
-                  aria-label={`Quitar referencia ${i + 1}`}
-                  onClick={() => { URL.revokeObjectURL(f.vista); setFotos((x) => x.filter((y) => y !== f)) }}
-                  className="absolute top-1 right-1 h-9 w-9 grid place-items-center bg-background/85"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
-            {fotos.length < MAX_FOTOS && (
-              <label className="aspect-square border border-dashed border-foreground/40 grid place-items-center text-center text-sm cursor-pointer hover:border-foreground focus-within:border-foreground">
-                <span className="flex flex-col items-center gap-2 p-2">
-                  <ImagePlus className="h-6 w-6" />
-                  {cargando ? "Preparando…" : "Subir fotos"}
-                </span>
-                <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={cargando} className="sr-only" onChange={(e) => { agregarFotos(e.target.files); e.target.value = "" }} />
-              </label>
-            )}
-          </div>
-        </div>
-        <div>
-          <label htmlFor="enlaces" className={rotulo}>Enlaces (Pinterest, Instagram, tu web)</label>
-          <textarea id="enlaces" rows={2} maxLength={1000} className={campo} value={d.enlaces} onChange={(e) => poner("enlaces", e.target.value)} placeholder="Pega uno o varios" />
-        </div>
-        <div>
-          <label htmlFor="estilo" className={rotulo}>¿Cómo quieres que se sientan? ¿Qué evitarías?</label>
-          <textarea id="estilo" rows={3} maxLength={800} className={campo} value={d.estilo} onChange={(e) => poner("estilo", e.target.value)} placeholder="Ej.: oscuras y elegantes. No me gusta posar sonriendo" />
-        </div>
-      </Bloque>
+            <div className="mt-8">
+              {paso === "nombre" && (
+                <input aria-labelledby="pregunta" autoComplete="name" maxLength={80} className={campo} value={d.nombre} onChange={(e) => poner("nombre", e.target.value)} placeholder="Tu nombre" />
+              )}
 
-      <Bloque titulo="Cuándo y dónde">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-          <div>
-            <label htmlFor="fecha" className={rotulo}>Fecha ideal</label>
-            <input id="fecha" type="date" min={hoy} className={`${campo} [color-scheme:dark] min-h-[50px] appearance-none`} value={d.fecha} onChange={(e) => poner("fecha", e.target.value)} />
-          </div>
-          <div>
-            <label htmlFor="hora" className={rotulo}>Hora</label>
-            <select id="hora" className={`${campo} [color-scheme:dark] min-h-[50px]`} value={d.hora} onChange={(e) => poner("hora", e.target.value)}>
-              <option value="">Elige una hora</option>
-              {HORAS.map((h) => <option key={h}>{h}</option>)}
-            </select>
-          </div>
-        </div>
-        <div role="radiogroup" aria-label="Lugar" className="grid grid-cols-2 gap-2">
-          {LUGARES.map((l) => <Opcion key={l} activa={d.lugar === l} onClick={() => poner("lugar", l)}>{l}</Opcion>)}
-        </div>
-        {fuera && (
-          <div>
-            <label htmlFor="direccion" className={rotulo}>Dirección o distrito</label>
-            <input id="direccion" maxLength={200} className={campo} value={d.direccion} onChange={(e) => poner("direccion", e.target.value)} />
-          </div>
-        )}
-        <div>
-          <label htmlFor="personas" className={rotulo}>¿Cuántas personas, platos o productos?</label>
-          <input id="personas" maxLength={60} className={campo} value={d.personas} onChange={(e) => poner("personas", e.target.value)} placeholder="Ej.: solo yo, 8 platos, 60 invitados" />
-        </div>
-        <div>
-          <label htmlFor="extra" className={rotulo}>¿Algo más que deba saber?</label>
-          <textarea id="extra" rows={2} maxLength={1000} className={campo} value={d.extra} onChange={(e) => poner("extra", e.target.value)} placeholder="Vestuario, maquillaje, fecha de entrega…" />
-        </div>
-      </Bloque>
+              {paso === "tipo" && (
+                <div role="radiogroup" aria-labelledby="pregunta" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {TIPOS.map((x) => (
+                    <Opcion key={x.valor} activa={d.tipo === x.valor} onClick={() => elegir("tipo", x.valor)}>
+                      <span className="block font-medium text-base">{x.valor}</span>
+                      <span className="block text-sm opacity-70">{x.detalle}</span>
+                    </Opcion>
+                  ))}
+                </div>
+              )}
 
-      <Bloque titulo="Tus datos">
-        <div>
-          <label htmlFor="nombre" className={rotulo}>Nombre</label>
-          <input id="nombre" autoComplete="name" maxLength={80} className={campo} value={d.nombre} onChange={(e) => poner("nombre", e.target.value)} />
-        </div>
-        <div>
-          <label htmlFor="whatsapp" className={rotulo}>WhatsApp</label>
-          <input id="whatsapp" type="tel" inputMode="tel" autoComplete="tel" maxLength={30} className={campo} value={d.whatsapp} onChange={(e) => poner("whatsapp", e.target.value)} placeholder="999 999 999" />
-        </div>
-        <div>
-          <label htmlFor="correo" className={rotulo}>Correo (opcional)</label>
-          <input id="correo" type="email" autoComplete="email" maxLength={120} className={campo} value={d.correo} onChange={(e) => poner("correo", e.target.value)} />
-        </div>
-        <div>
-          <span className={rotulo}>¿Puedo mostrar tus fotos en mi portafolio y redes?</span>
-          <div role="radiogroup" aria-label="Permiso para publicar" className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {PUBLICAR.map((p) => <Opcion key={p} activa={d.publicar === p} onClick={() => poner("publicar", p)}>{p}</Opcion>)}
-          </div>
-        </div>
-        {/* Trampa para robots: una persona nunca la ve ni la llena. */}
-        <div aria-hidden="true" className="absolute -left-[9999px]">
-          <label>No llenar<input ref={trampa} tabIndex={-1} autoComplete="off" name="web" /></label>
-        </div>
-        <label className="flex gap-3 text-sm items-start cursor-pointer">
-          <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-white" checked={d.acepta} onChange={(e) => poner("acepta", e.target.checked)} />
-          <span>Acepto que Roegut Lab guarde estos datos y fotos para preparar mi sesión y contactarme. Puedo pedir que los borren cuando quiera.</span>
-        </label>
-      </Bloque>
+              {paso === "motivo" && (
+                <div role="radiogroup" aria-labelledby="pregunta" className="grid gap-2">
+                  {MOTIVOS.map((x) => (
+                    <Opcion key={x.valor} activa={d.motivo === x.valor} onClick={() => elegir("motivo", x.valor)}>
+                      <span className="block font-medium text-lg">{x.valor}</span>
+                      <span className="block text-sm opacity-70">{x.detalle}</span>
+                    </Opcion>
+                  ))}
+                </div>
+              )}
 
-      <div className="mt-10">
-        {error && <p role="alert" className="mb-4 border-l-2 border-red-400 pl-3 text-red-300">{error}</p>}
-        <button type="submit" disabled={enviando || cargando} className="w-full sm:w-auto bg-primary text-primary-foreground px-8 py-4 text-base font-medium disabled:opacity-60">
-          {enviando ? "Enviando…" : "Enviar mi ficha"}
+              {paso === "historia" && (
+                <textarea aria-labelledby="pregunta" rows={8} maxLength={2000} className={campo} value={d.historia} onChange={(e) => poner("historia", e.target.value)} placeholder={motivo?.historia?.ejemplo} />
+              )}
+
+              {paso === "logro" && (
+                <textarea aria-labelledby="pregunta" rows={4} maxLength={1500} className={campo} value={d.objetivo} onChange={(e) => poner("objetivo", e.target.value)} placeholder={motivo?.logro.ejemplo} />
+              )}
+
+              {paso === "usos" && (
+                <div role="group" aria-labelledby="pregunta" className="flex flex-wrap gap-2">
+                  {USOS.map((u) => (
+                    <Opcion key={u} tipo="checkbox" activa={d.usos.includes(u)} onClick={() => poner("usos", d.usos.includes(u) ? d.usos.filter((x) => x !== u) : [...d.usos, u])}>
+                      {u}
+                    </Opcion>
+                  ))}
+                </div>
+              )}
+
+              {paso === "referencias" && (
+                <div className="flex flex-col gap-6">
+                  <div className="grid grid-cols-3 gap-2">
+                    {fotos.map((f, i) => (
+                      <div key={f.vista} className="relative aspect-square">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={f.vista} alt={`Referencia ${i + 1}`} className="h-full w-full object-cover" />
+                        <button
+                          type="button"
+                          aria-label={`Quitar referencia ${i + 1}`}
+                          onClick={() => {
+                            URL.revokeObjectURL(f.vista)
+                            setFotos((x) => x.filter((y) => y !== f))
+                          }}
+                          className="absolute top-1 right-1 h-9 w-9 grid place-items-center bg-background/85"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                    {fotos.length < MAX_FOTOS && (
+                      <label className={`${fotos.length ? "aspect-square" : "col-span-3 py-12"} border border-dashed border-foreground/40 grid place-items-center text-center cursor-pointer hover:border-foreground focus-within:border-foreground`}>
+                        <span className="flex flex-col items-center gap-2 p-2">
+                          <ImagePlus className="h-6 w-6" />
+                          {cargando ? "Preparando…" : "Subir fotos"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          multiple
+                          disabled={cargando}
+                          className="sr-only"
+                          onChange={(e) => {
+                            agregarFotos(e.target.files)
+                            e.target.value = ""
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+                  <div>
+                    <label htmlFor="enlaces" className={rotulo}>O pega enlaces (Pinterest, Instagram, tu web)</label>
+                    <textarea id="enlaces" rows={2} maxLength={1000} className={campo} value={d.enlaces} onChange={(e) => poner("enlaces", e.target.value)} />
+                  </div>
+                </div>
+              )}
+
+              {paso === "estilo" && (
+                <textarea aria-labelledby="pregunta" rows={4} maxLength={800} className={campo} value={d.estilo} onChange={(e) => poner("estilo", e.target.value)} placeholder="Ej.: oscuras y elegantes. No me gusta posar sonriendo" />
+              )}
+
+              {paso === "fecha" && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  <div>
+                    <label htmlFor="fecha" className={rotulo}>Fecha</label>
+                    <input id="fecha" type="date" min={hoy} className={`${campo} [color-scheme:dark] min-h-14 appearance-none`} value={d.fecha} onChange={(e) => poner("fecha", e.target.value)} />
+                  </div>
+                  <div>
+                    <label htmlFor="hora" className={rotulo}>Hora</label>
+                    <select id="hora" className={`${campo} [color-scheme:dark] min-h-14`} value={d.hora} onChange={(e) => poner("hora", e.target.value)}>
+                      <option value="">Elige una hora</option>
+                      {HORAS.map((h) => <option key={h}>{h}</option>)}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {paso === "lugar" && (
+                <div className="flex flex-col gap-6">
+                  <div role="radiogroup" aria-labelledby="pregunta" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {LUGARES.map((l) => <Opcion key={l} activa={d.lugar === l} onClick={() => poner("lugar", l)}>{l}</Opcion>)}
+                  </div>
+                  {d.lugar && d.lugar !== "En tu estudio" && (
+                    <div>
+                      <label htmlFor="direccion" className={rotulo}>Dirección o distrito</label>
+                      <input id="direccion" maxLength={200} className={campo} value={d.direccion} onChange={(e) => poner("direccion", e.target.value)} />
+                    </div>
+                  )}
+                  <div>
+                    <label htmlFor="personas" className={rotulo}>¿Cuántas personas, platos o productos?</label>
+                    <input id="personas" maxLength={60} className={campo} value={d.personas} onChange={(e) => poner("personas", e.target.value)} placeholder="Ej.: solo yo, 8 platos, 60 invitados" />
+                  </div>
+                </div>
+              )}
+
+              {paso === "contacto" && (
+                <div className="flex flex-col gap-5">
+                  <div>
+                    <label htmlFor="whatsapp" className={rotulo}>WhatsApp</label>
+                    <input id="whatsapp" type="tel" inputMode="tel" autoComplete="tel" maxLength={30} className={campo} value={d.whatsapp} onChange={(e) => poner("whatsapp", e.target.value)} placeholder="999 999 999" />
+                  </div>
+                  <div>
+                    <label htmlFor="correo" className={rotulo}>Correo (opcional)</label>
+                    <input id="correo" type="email" autoComplete="email" maxLength={120} className={campo} value={d.correo} onChange={(e) => poner("correo", e.target.value)} />
+                  </div>
+                </div>
+              )}
+
+              {paso === "final" && (
+                <div className="flex flex-col gap-7">
+                  <div>
+                    <textarea aria-labelledby="pregunta" rows={2} maxLength={1000} className={campo} value={d.extra} onChange={(e) => poner("extra", e.target.value)} placeholder="Vestuario, maquillaje, fecha de entrega… Si no hay nada, déjalo vacío" />
+                  </div>
+                  <div>
+                    <span className={rotulo}>¿Puedo mostrar tus fotos en mi portafolio y redes?</span>
+                    <div role="radiogroup" aria-label="Permiso para publicar" className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {PUBLICAR.map((p) => <Opcion key={p} activa={d.publicar === p} onClick={() => poner("publicar", p)}>{p}</Opcion>)}
+                    </div>
+                  </div>
+                  <label className="flex gap-3 items-start cursor-pointer">
+                    <input type="checkbox" className="mt-0.5 h-6 w-6 shrink-0 accent-white" checked={d.acepta} onChange={(e) => poner("acepta", e.target.checked)} />
+                    <span className="text-sm">Acepto que Roegut Lab guarde estos datos y fotos para preparar mi sesión y contactarme. Puedo pedir que los borren cuando quiera.</span>
+                  </label>
+                  <p className="text-sm text-muted-foreground">Enviarla no te compromete a pagar nada. Te confirmo la fecha y el precio por WhatsApp.</p>
+                </div>
+              )}
+            </div>
+          </motion.div>
+        </AnimatePresence>
+      </div>
+
+      {/* Trampa para robots: una persona nunca la ve ni la llena. */}
+      <div aria-hidden="true" className="absolute -left-[9999px]">
+        <label>No llenar<input ref={trampa} tabIndex={-1} autoComplete="off" name="web" /></label>
+      </div>
+
+      <div className="sticky bottom-0 bg-background pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] mt-8">
+        {error && <p role="alert" className="mb-3 border-l-2 border-red-400 pl-3 text-red-300">{error}</p>}
+        <button type="submit" hidden={(paso === "tipo" && !d.tipo) || (paso === "motivo" && !d.motivo)} disabled={enviando || cargando} className="w-full sm:w-auto sm:min-w-56 bg-primary text-primary-foreground px-8 py-4 text-base font-medium disabled:opacity-60">
+          {paso === "final" ? (enviando ? "Enviando…" : "Enviar mi ficha") : cargando ? "Preparando fotos…" : opcional && vacio ? "Saltar" : "Continuar"}
         </button>
-        <p className="mt-3 text-sm text-muted-foreground">Enviarla no te compromete a pagar nada. Te confirmo la fecha y el precio por WhatsApp.</p>
       </div>
     </form>
   )
