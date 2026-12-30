@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { ArrowLeft, ImagePlus, MessageCircle, X } from "lucide-react"
+import { ArrowLeft, AtSign, Check, ChevronDown, ImagePlus, MessageCircle, Phone, User, X } from "lucide-react"
 import { TIPOS, enviarAlBot, fechaLarga, hoyEnLima } from "@/lib/ficha"
 import { MOTIVOS, SOLO_REDES } from "@/lib/ficha-historias"
 import { buildWhatsAppLink } from "@/lib/whatsapp"
@@ -18,7 +18,7 @@ const HORAS = Array.from({ length: 23 }, (_, i) => `${String(9 + Math.floor(i / 
 
 const VACIA = {
   nombre: "", whatsapp: "", correo: "", tipo: "", motivo: "", historia: "", lugar: "", direccion: "", fecha: "", hora: "",
-  personas: "", usos: [] as string[], estilos: [] as string[], evitar: "", enlaces: "", extra: "", publicar: "Pregúntame antes", acepta: false,
+  personas: "", usos: [] as string[], estilos: [] as string[], evitar: "", enlaces: "", extra: "", publicar: "Pregúntame antes", acordada: false, acepta: false,
 }
 type Datos = typeof VACIA
 type Foto = { archivo: Blob; vista: string }
@@ -27,8 +27,28 @@ type Paso = "nombre" | "tipo" | "motivo" | "historia" | "usos" | "referencias" |
 const TODOS: Paso[] = ["nombre", "tipo", "motivo", "historia", "usos", "referencias", "estilo", "fecha", "lugar", "contacto", "final"]
 
 const campo =
-  "w-full bg-transparent border border-foreground/30 px-4 py-3.5 text-lg placeholder:text-muted-foreground/70 outline-none focus-visible:border-foreground focus-visible:ring-1 focus-visible:ring-foreground"
+  "w-full rounded-2xl bg-black/20 border border-white/35 px-5 py-4 text-lg placeholder:text-white/50 outline-none transition-colors focus-visible:border-white focus-visible:ring-1 focus-visible:ring-white"
 const rotulo = "block text-sm font-medium mb-2"
+const boton = "inline-flex items-center justify-center gap-2 rounded-2xl border px-6 min-h-14 text-base font-semibold tracking-tight outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white"
+
+/** La tarjeta de vidrio: el desenfoque recoge el color de las luces de atrás. */
+function Vidrio({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="rounded-[2rem] border border-white/25 bg-black/35 backdrop-blur-[36px] backdrop-brightness-[2] backdrop-saturate-125 px-6 py-8 sm:px-12 sm:py-12">
+      {children}
+    </div>
+  )
+}
+
+/** Un campo con su ícono a la derecha. */
+function ConIcono({ icono: Icono, children }: { icono: typeof User; children: React.ReactNode }) {
+  return (
+    <div className="relative">
+      {children}
+      <Icono aria-hidden="true" strokeWidth={1.5} className="pointer-events-none absolute right-5 top-1/2 h-6 w-6 -translate-y-1/2" />
+    </div>
+  )
+}
 
 /** Achica la foto en el teléfono: una referencia no necesita 12 MB. */
 async function achicar(archivo: File): Promise<Foto> {
@@ -60,11 +80,12 @@ function Opcion({ activa, onClick, children, tipo = "radio" }: { activa: boolean
       role={tipo}
       aria-checked={activa}
       onClick={onClick}
-      className={`text-left border px-4 py-3 min-h-12 transition-colors ${
-        activa ? "bg-primary text-primary-foreground border-primary" : "border-foreground/30 hover:border-foreground/70"
+      className={`flex items-center justify-between gap-3 text-left rounded-2xl border px-5 py-3 min-h-12 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white ${
+        activa ? "bg-white/20 border-white" : "bg-black/20 border-white/30 hover:border-white/70"
       }`}
     >
-      {children}
+      <span>{children}</span>
+      {activa && <Check aria-hidden="true" className="h-5 w-5 shrink-0" />}
     </button>
   )
 }
@@ -79,6 +100,8 @@ export function FichaForm() {
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState("")
   const [codigo, setCodigo] = useState("")
+  // Lo que ya venía en el enlace que mandó Javier: esas preguntas no se repiten.
+  const [cita, setCita] = useState({ tipo: false, fecha: false })
   const trampa = useRef<HTMLInputElement>(null)
   const titulo = useRef<HTMLHeadingElement>(null)
   const listo = useRef(false)
@@ -90,22 +113,33 @@ export function FichaForm() {
   const nombreCorto = d.nombre.trim().split(" ")[0]
 
   // Quien solo quiere fotos para redes no ve ni la historia ni la pregunta de dónde las usará.
-  const pasos = TODOS.filter((p) => !(soloRedes && (p === "historia" || p === "usos")))
+  // Quien ya tiene cita no vuelve a decir la fecha ni el tipo de sesión.
+  const pasosPara = (m: string) =>
+    TODOS.filter((p) => !(m === SOLO_REDES && (p === "historia" || p === "usos")) && !(p === "tipo" && cita.tipo) && !(p === "fecha" && cita.fecha))
+  const pasos = pasosPara(d.motivo)
   const indice = Math.max(0, pasos.indexOf(paso))
   const avance = Math.round((indice / pasos.length) * 100)
 
   // El borrador se queda en el teléfono del cliente por si cierra la página.
   // El bot puede mandar el tipo ya elegido: /ficha?tipo=Retrato
+  // Para quien ya tiene cita: /ficha?fecha=2027-01-08&hora=15:00&tipo=Retrato, o /ficha?cita=1 sin más datos.
+  // El panel arma ese enlace. Nunca lleva el nombre ni el teléfono del cliente.
   useEffect(() => {
     setHoy(hoyEnLima())
     let previo: { d?: Partial<Datos>; paso?: Paso } = {}
     try {
       previo = JSON.parse(localStorage.getItem(BORRADOR) || "{}")
     } catch {}
-    const pedido = new URLSearchParams(window.location.search).get("tipo")?.toLowerCase()
-    const tipo = TIPOS.find((t) => t.valor.toLowerCase() === pedido)?.valor
-    setD((x) => ({ ...x, ...previo.d, acepta: false, ...(tipo ? { tipo } : {}) }))
-    if (previo.paso && TODOS.includes(previo.paso)) setPaso(previo.paso)
+    const q = new URLSearchParams(window.location.search)
+    const tipo = TIPOS.find((t) => t.valor.toLowerCase() === q.get("tipo")?.toLowerCase())?.valor
+    const fecha = q.get("fecha") || ""
+    const hora = q.get("hora") || ""
+    const conFecha = /^\d{4}-\d{2}-\d{2}$/.test(fecha) && !isNaN(Date.parse(fecha)) && fecha >= hoyEnLima() && /^([01]\d|2[0-3]):[0-5]\d$/.test(hora)
+    const acordada = conFecha || q.has("cita") || (previo.d?.acordada ?? false)
+    const salta = { tipo: conFecha && !!tipo, fecha: conFecha }
+    setCita(salta)
+    setD((x) => ({ ...x, ...previo.d, acepta: false, acordada, ...(tipo ? { tipo } : {}), ...(conFecha ? { fecha, hora } : {}) }))
+    if (previo.paso && TODOS.includes(previo.paso) && !(previo.paso === "tipo" && salta.tipo) && !(previo.paso === "fecha" && salta.fecha)) setPaso(previo.paso)
     listo.current = true
   }, [])
 
@@ -153,7 +187,7 @@ export function FichaForm() {
   // En las preguntas de una sola respuesta, tocar ya es responder.
   const elegir = (k: "tipo" | "motivo", v: string) => {
     poner(k, v)
-    const lista = k === "motivo" ? TODOS.filter((p) => !(v === SOLO_REDES && (p === "historia" || p === "usos"))) : pasos
+    const lista = k === "motivo" ? pasosPara(v) : pasos
     setTimeout(() => mover(lista[lista.indexOf(k) + 1], true), quieto ? 0 : 220)
   }
 
@@ -212,46 +246,53 @@ export function FichaForm() {
     window.scrollTo({ top: 0 })
   }
 
+  const cuando = d.fecha && d.hora ? `${fechaLarga(d.fecha)} a las ${d.hora}` : ""
+
   if (codigo) {
     return (
-      <div className="py-16">
-        <h1 className="font-serif text-4xl md:text-5xl tracking-tight text-balance">
-          {soloRedes ? `Listo, ${nombreCorto}. Ya tengo todo.` : `Gracias por contármelo, ${nombreCorto}.`}
-        </h1>
-        <p className="mt-6 text-lg">
-          Pediste <strong>{d.tipo}</strong> para el <strong>{fechaLarga(d.fecha)}</strong> a las <strong>{d.hora}</strong>.
-        </p>
-        <p className="mt-4 text-muted-foreground max-w-prose">
-          {soloRedes ? "Voy a revisar tu ficha" : "Voy a leer tu historia con calma"} y te escribo por WhatsApp con ideas y la propuesta. La fecha queda reservada cuando te la confirme.
-        </p>
-        <p className="mt-4 text-sm text-muted-foreground">Tu código: {codigo}</p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          <a
-            href={buildWhatsAppLink(`Hola Roegut Lab, soy ${d.nombre.trim()}. Acabo de llenar mi ficha (${codigo}).`)}
-            className="inline-flex items-center gap-2 bg-primary text-primary-foreground px-5 py-3 text-sm font-medium"
-          >
-            <MessageCircle className="h-4 w-4" /> Escribir por WhatsApp
-          </a>
-          <Link href="/" className="inline-flex items-center border border-foreground/30 px-5 py-3 text-sm">
-            Ver el portafolio
-          </Link>
-        </div>
+      <div className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-4 py-10">
+        <Vidrio>
+          <h1 className="text-4xl sm:text-5xl font-semibold tracking-[-0.04em] text-balance">
+            {d.acordada ? `Listo, ${nombreCorto}. Nos vemos pronto.` : soloRedes ? `Listo, ${nombreCorto}. Ya tengo todo.` : `Gracias por contármelo, ${nombreCorto}.`}
+          </h1>
+          <p className="mt-6 text-lg">
+            {d.acordada ? "Tu sesión de" : "Pediste"} <strong>{d.tipo}</strong> {d.acordada ? "es el" : "para el"} <strong>{fechaLarga(d.fecha)}</strong> a las <strong>{d.hora}</strong>.
+          </p>
+          <p className="mt-4 text-white/75">
+            {d.acordada
+              ? `${soloRedes ? "Voy a revisar tu ficha" : "Voy a leer tu historia con calma"} para llegar con ideas y todo preparado. Si algo cambia, escríbeme por WhatsApp.`
+              : `${soloRedes ? "Voy a revisar tu ficha" : "Voy a leer tu historia con calma"} y te escribo por WhatsApp con ideas y la propuesta. La fecha queda reservada cuando te la confirme.`}
+          </p>
+          <p className="mt-4 text-sm text-white/75">Tu código: {codigo}</p>
+          <div className="mt-8 flex flex-col gap-3">
+            <a href={buildWhatsAppLink(`Hola Roegut Lab, soy ${d.nombre.trim()}. Acabo de llenar mi ficha (${codigo}).`)} className={`${boton} bg-white text-black border-white`}>
+              <MessageCircle className="h-5 w-5" /> Escribir por WhatsApp
+            </a>
+            <Link href="/" className={`${boton} border-white/40 hover:border-white`}>
+              Ver el portafolio
+            </Link>
+          </div>
+        </Vidrio>
       </div>
     )
   }
 
   // Lo que dice Javier en cada pantalla: primero responde a lo anterior, después pregunta.
   const textos: Record<Paso, { reaccion?: string; pregunta: string; ayuda?: string }> = {
-    nombre: { reaccion: "Hola, soy Javier, el fotógrafo de Roegut Lab. Quiero conocerte un poco antes de tu sesión; son unos tres minutos.", pregunta: "¿Cómo te llamas?" },
+    nombre: { reaccion: d.acordada ? "Hola, soy Javier, de Roegut Lab. Ya tenemos tu sesión en agenda. Cuéntame un poco más para tener todo listo ese día; son unos tres minutos." : "Hola, soy Javier, el fotógrafo de Roegut Lab. Quiero conocerte un poco antes de tu sesión; son unos tres minutos.", pregunta: "¿Cómo te llamas?" },
     tipo: { reaccion: `Mucho gusto${nombreCorto ? `, ${nombreCorto}` : ""}.`, pregunta: "¿Qué tipo de fotos estás buscando?" },
-    motivo: { reaccion: "Perfecto. Antes de pensar en luces y fondos, quiero entender tu idea.", pregunta: "Estas fotos son para…" },
+    motivo: { reaccion: cita.tipo ? `Mucho gusto${nombreCorto ? `, ${nombreCorto}` : ""}. Antes de pensar en luces y fondos, quiero entender tu idea.` : "Perfecto. Antes de pensar en luces y fondos, quiero entender tu idea.", pregunta: "Estas fotos son para…" },
     historia: { reaccion: motivo?.reaccion, pregunta: motivo?.historia?.pregunta || "Cuéntame tu historia", ayuda: motivo?.historia?.ayuda },
     usos: { reaccion: "Gracias por contármelo. Ya me voy haciendo una idea.", pregunta: "¿Dónde las vas a usar?", ayuda: "Marca todas las que quieras." },
     referencias: { reaccion: soloRedes ? "Perfecto, directo al punto." : "Anotado. Ahora vamos a lo visual.", pregunta: "¿Tienes fotos que te gusten?", ayuda: `Por la luz, la pose, el color o la actitud. Hasta ${MAX_FOTOS}.` },
     estilo: { reaccion: fotos.length || d.enlaces.trim() ? "Gracias, las voy a revisar con calma." : "No hay problema, llevo ideas yo.", pregunta: "¿Cómo quieres que se sientan?", ayuda: "Toca las que vayan contigo." },
-    fecha: { reaccion: "Ya tengo clara la dirección. Veamos la agenda.", pregunta: "¿Cuándo te gustaría hacerlas?", ayuda: "Es tu fecha ideal. Yo te la confirmo por WhatsApp." },
-    lugar: { reaccion: "Tomo nota de la fecha.", pregunta: "¿Dónde las hacemos?" },
-    contacto: { reaccion: "Muy bien, ya casi terminamos.", pregunta: "¿A qué número te escribo?" },
+    fecha: d.acordada
+      ? { reaccion: "Ya tengo clara la dirección.", pregunta: "¿Para cuándo quedamos?", ayuda: "Pon el día y la hora que ya acordamos." }
+      : { reaccion: "Ya tengo clara la dirección. Veamos la agenda.", pregunta: "¿Cuándo te gustaría hacerlas?", ayuda: "Es tu fecha ideal. Yo te la confirmo por WhatsApp." },
+    lugar: { reaccion: cita.fecha ? "Ya tengo clara la dirección." : "Tomo nota de la fecha.", pregunta: "¿Dónde las hacemos?" },
+    contacto: d.acordada
+      ? { reaccion: "Muy bien, ya casi terminamos.", pregunta: "¿Cuál es tu WhatsApp?", ayuda: "El mismo por el que hablamos, para tener todo junto." }
+      : { reaccion: "Muy bien, ya casi terminamos.", pregunta: "¿A qué número te escribo?" },
     final: { reaccion: `Gracias${nombreCorto ? `, ${nombreCorto}` : ""}. Con esto puedo preparar tu sesión.`, pregunta: "¿Algo más que deba saber?" },
   }
 
@@ -269,48 +310,50 @@ export function FichaForm() {
         e.preventDefault()
         seguir()
       }}
-      className="min-h-[calc(100dvh-5rem)] flex flex-col"
+      className="mx-auto flex min-h-dvh max-w-xl flex-col px-4 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
     >
-      <div className="sticky top-0 z-10 bg-background pt-2 pb-4">
+      <div className="px-2">
         <div className="flex items-center justify-between min-h-11">
           {indice > 0 ? (
-            <button type="button" onClick={() => mover(pasos[indice - 1], false)} className="inline-flex items-center gap-2 text-sm min-h-11 pr-4">
-              <ArrowLeft className="h-4 w-4" /> Atrás
+            <button type="button" onClick={() => mover(pasos[indice - 1], false)} className="inline-flex items-center gap-2 min-h-11 pr-4">
+              <ArrowLeft className="h-5 w-5" /> Atrás
             </button>
           ) : (
-            <Link href="/" className="inline-flex items-center gap-2 text-sm min-h-11 pr-4">
-              <ArrowLeft className="h-4 w-4" /> Roegut Lab
-            </Link>
+            <Link href="/" className="inline-flex items-center min-h-11 pr-4">Roegut Lab</Link>
           )}
-          <span className="text-sm tabular-nums font-medium">{avance}%</span>
+          <span className="tabular-nums">{avance}%</span>
         </div>
-        <div role="progressbar" aria-label="Avance de tu ficha" aria-valuemin={0} aria-valuemax={100} aria-valuenow={avance} className="h-1.5 bg-foreground/15 overflow-hidden">
-          <motion.div className="h-full w-full bg-foreground origin-left" initial={false} animate={{ scaleX: Math.max(avance, 2) / 100 }} transition={{ duration: quieto ? 0 : 0.45, ease: [0.22, 1, 0.36, 1] }} />
+        <div role="progressbar" aria-label="Avance de tu ficha" aria-valuemin={0} aria-valuemax={100} aria-valuenow={avance} className="mt-1 h-1 rounded-full bg-white/20 overflow-hidden">
+          <motion.div className="h-full w-full rounded-full bg-white origin-left" initial={false} animate={{ scaleX: Math.max(avance, 2) / 100 }} transition={{ duration: quieto ? 0 : 0.45, ease: [0.22, 1, 0.36, 1] }} />
         </div>
       </div>
 
-      <div className="flex-1 pt-8 md:pt-14 overflow-x-clip">
+      <div className="my-auto py-6">
+        <Vidrio>
+        <div className="-mx-1 px-1 overflow-x-clip">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={paso}
-            initial={quieto ? false : { opacity: 0, x: adelante ? 32 : -32 }}
+            initial={quieto ? false : { opacity: 0, x: adelante ? 24 : -24 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={quieto ? undefined : { opacity: 0, x: adelante ? -32 : 32 }}
+            exit={quieto ? undefined : { opacity: 0, x: adelante ? -24 : 24 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
             onAnimationStart={() => {
               // El lector de pantalla anuncia la pregunta nueva, sin abrir el teclado del celular.
               if (movido.current) titulo.current?.focus({ preventScroll: true })
             }}
           >
-            {t.reaccion && <p className="mb-5 text-lg text-foreground/80 max-w-prose">{t.reaccion}</p>}
-            <h1 ref={titulo} tabIndex={-1} id="pregunta" className="font-serif text-3xl md:text-5xl tracking-tight text-balance outline-none">
+            {t.reaccion && <p className="mb-6 text-white/85">{t.reaccion}</p>}
+            <h1 ref={titulo} tabIndex={-1} id="pregunta" className="text-[2.1rem] leading-[1.08] sm:text-5xl font-semibold tracking-[-0.04em] text-balance outline-none">
               {t.pregunta}
             </h1>
-            {t.ayuda && <p className="mt-3 text-muted-foreground max-w-prose">{t.ayuda}</p>}
+            {t.ayuda && <p className="mt-3 text-white/75">{t.ayuda}</p>}
 
             <div className="mt-8">
               {paso === "nombre" && (
-                <input aria-labelledby="pregunta" autoComplete="name" maxLength={80} className={campo} value={d.nombre} onChange={(e) => poner("nombre", e.target.value)} placeholder="Tu nombre" />
+                <ConIcono icono={User}>
+                  <input aria-labelledby="pregunta" autoComplete="name" maxLength={80} className={`${campo} pr-14`} value={d.nombre} onChange={(e) => poner("nombre", e.target.value)} placeholder="Tu nombre" />
+                </ConIcono>
               )}
 
               {paso === "tipo" && (
@@ -355,7 +398,7 @@ export function FichaForm() {
                     {fotos.map((f, i) => (
                       <div key={f.vista} className="relative aspect-square">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={f.vista} alt={`Referencia ${i + 1}`} className="h-full w-full object-cover" />
+                        <img src={f.vista} alt={`Referencia ${i + 1}`} className="h-full w-full rounded-2xl object-cover" />
                         <button
                           type="button"
                           aria-label={`Quitar referencia ${i + 1}`}
@@ -363,14 +406,14 @@ export function FichaForm() {
                             URL.revokeObjectURL(f.vista)
                             setFotos((x) => x.filter((y) => y !== f))
                           }}
-                          className="absolute top-1 right-1 h-9 w-9 grid place-items-center bg-background/85"
+                          className="absolute top-1 right-1 h-9 w-9 grid place-items-center rounded-full bg-black/75"
                         >
                           <X className="h-4 w-4" />
                         </button>
                       </div>
                     ))}
                     {fotos.length < MAX_FOTOS && (
-                      <label className={`${fotos.length ? "aspect-square" : "col-span-3 py-12"} border border-dashed border-foreground/40 grid place-items-center text-center cursor-pointer hover:border-foreground focus-within:border-foreground`}>
+                      <label className={`${fotos.length ? "aspect-square" : "col-span-3 py-12"} rounded-2xl border border-dashed border-white/45 bg-black/20 grid place-items-center text-center cursor-pointer hover:border-white focus-within:border-white`}>
                         <span className="flex flex-col items-center gap-2 p-2">
                           <ImagePlus className="h-6 w-6" />
                           {cargando ? "Preparando…" : "Subir fotos"}
@@ -420,11 +463,17 @@ export function FichaForm() {
                   </div>
                   <div>
                     <label htmlFor="hora" className={rotulo}>Hora</label>
-                    <select id="hora" className={`${campo} [color-scheme:dark] min-h-14`} value={d.hora} onChange={(e) => poner("hora", e.target.value)}>
+                    <ConIcono icono={ChevronDown}>
+                    <select id="hora" className={`${campo} appearance-none pr-14 [color-scheme:dark] min-h-14`} value={d.hora} onChange={(e) => poner("hora", e.target.value)}>
                       <option value="">Elige una hora</option>
                       {HORAS.map((h) => <option key={h}>{h}</option>)}
                     </select>
+                    </ConIcono>
                   </div>
+                  <label className="sm:col-span-2 flex gap-3 items-center min-h-11 cursor-pointer">
+                    <input type="checkbox" className="h-6 w-6 shrink-0 accent-white" checked={d.acordada} onChange={(e) => poner("acordada", e.target.checked)} />
+                    Ya quedé en esta fecha con Javier
+                  </label>
                 </div>
               )}
 
@@ -441,7 +490,7 @@ export function FichaForm() {
                   )}
                   <div>
                     <label htmlFor="personas" className={rotulo}>¿Cuántas personas, platos o productos?</label>
-                    <input id="personas" maxLength={60} className={campo} value={d.personas} onChange={(e) => poner("personas", e.target.value)} placeholder="Ej.: solo yo, 8 platos, 60 invitados" />
+                    <input id="personas" maxLength={60} className={campo} value={d.personas} onChange={(e) => poner("personas", e.target.value)} placeholder="Ej.: solo yo, 8 platos" />
                   </div>
                 </div>
               )}
@@ -450,11 +499,11 @@ export function FichaForm() {
                 <div className="flex flex-col gap-5">
                   <div>
                     <label htmlFor="whatsapp" className={rotulo}>WhatsApp</label>
-                    <input id="whatsapp" type="tel" inputMode="tel" autoComplete="tel" maxLength={30} className={campo} value={d.whatsapp} onChange={(e) => poner("whatsapp", e.target.value)} placeholder="999 999 999" />
+                    <ConIcono icono={Phone}><input id="whatsapp" type="tel" inputMode="tel" autoComplete="tel" maxLength={30} className={`${campo} pr-14`} value={d.whatsapp} onChange={(e) => poner("whatsapp", e.target.value)} placeholder="999 999 999" /></ConIcono>
                   </div>
                   <div>
                     <label htmlFor="correo" className={rotulo}>Correo (opcional)</label>
-                    <input id="correo" type="email" autoComplete="email" maxLength={120} className={campo} value={d.correo} onChange={(e) => poner("correo", e.target.value)} />
+                    <ConIcono icono={AtSign}><input id="correo" type="email" autoComplete="email" maxLength={120} className={`${campo} pr-14`} value={d.correo} onChange={(e) => poner("correo", e.target.value)} /></ConIcono>
                   </div>
                 </div>
               )}
@@ -462,11 +511,11 @@ export function FichaForm() {
               {paso === "final" && (
                 <div className="flex flex-col gap-7">
                   <div>
-                    <textarea aria-labelledby="pregunta" rows={2} maxLength={1000} className={campo} value={d.extra} onChange={(e) => poner("extra", e.target.value)} placeholder="Vestuario, maquillaje, fecha de entrega… Si no hay nada, déjalo vacío" />
+                    <textarea aria-labelledby="pregunta" rows={3} maxLength={1000} className={campo} value={d.extra} onChange={(e) => poner("extra", e.target.value)} placeholder="Vestuario, maquillaje, fecha de entrega… Si no hay nada, déjalo vacío" />
                   </div>
                   <div>
                     <span className={rotulo}>¿Puedo mostrar tus fotos en mi portafolio y redes?</span>
-                    <div role="radiogroup" aria-label="Permiso para publicar" className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div role="radiogroup" aria-label="Permiso para publicar" className="grid grid-cols-1 gap-2">
                       {PUBLICAR.map((p) => <Opcion key={p} activa={d.publicar === p} onClick={() => poner("publicar", p)}>{p}</Opcion>)}
                     </div>
                   </div>
@@ -474,24 +523,30 @@ export function FichaForm() {
                     <input type="checkbox" className="mt-0.5 h-6 w-6 shrink-0 accent-white" checked={d.acepta} onChange={(e) => poner("acepta", e.target.checked)} />
                     <span className="text-sm">Acepto que Roegut Lab guarde estos datos y fotos para preparar mi sesión y contactarme. Puedo pedir que los borren cuando quiera.</span>
                   </label>
-                  <p className="text-sm text-muted-foreground">Enviarla no te compromete a pagar nada. Te confirmo la fecha y el precio por WhatsApp.</p>
+                  <p className="text-sm text-white/75">{d.acordada ? `Tu sesión: ${cuando}. Si algo cambió, escríbeme por WhatsApp.` : "Enviarla no te compromete a pagar nada. Te confirmo la fecha y el precio por WhatsApp."}</p>
                 </div>
               )}
             </div>
           </motion.div>
         </AnimatePresence>
+        </div>
+
+        {error && <p role="alert" className="mt-6 text-red-200">{error}</p>}
+        <button
+          type="submit"
+          hidden={(paso === "tipo" && !d.tipo) || (paso === "motivo" && !d.motivo)}
+          disabled={enviando || cargando}
+          className={`${boton} mt-8 w-full disabled:opacity-60 [&[hidden]]:hidden ${(opcional && vacio) || falta(paso) ? "border-white/40 hover:border-white" : "bg-white text-black border-white"}`}
+        >
+          {paso === "final" ? (enviando ? "Enviando…" : "Enviar mi ficha") : cargando ? "Preparando fotos…" : opcional && vacio ? "Saltar" : "Continuar"}
+        </button>
+        {paso === "nombre" && cita.fecha && <p className="mt-5 text-sm text-white/75">Tu sesión: {cuando}</p>}
+        </Vidrio>
       </div>
 
       {/* Trampa para robots: una persona nunca la ve ni la llena. */}
       <div aria-hidden="true" className="absolute -left-[9999px]">
         <label>No llenar<input ref={trampa} tabIndex={-1} autoComplete="off" name="web" /></label>
-      </div>
-
-      <div className="sticky bottom-0 bg-background pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] mt-8">
-        {error && <p role="alert" className="mb-3 border-l-2 border-red-400 pl-3 text-red-300">{error}</p>}
-        <button type="submit" hidden={(paso === "tipo" && !d.tipo) || (paso === "motivo" && !d.motivo)} disabled={enviando || cargando} className="w-full sm:w-auto sm:min-w-56 bg-primary text-primary-foreground px-8 py-4 text-base font-medium disabled:opacity-60">
-          {paso === "final" ? (enviando ? "Enviando…" : "Enviar mi ficha") : cargando ? "Preparando fotos…" : opcional && vacio ? "Saltar" : "Continuar"}
-        </button>
       </div>
     </form>
   )
