@@ -186,7 +186,7 @@ function Detalle({ original, todas, guardar, alConfirmar, aviso, setAviso }: { o
   }
 
   const datos: [string, string | null][] = [
-    ["Qué hay detrás", s.motivo], ["Su historia", s.historia], ["Quiere lograr", s.objetivo], ["Las usará en", s.uso], ["Estilo", s.estilo], ["Lugar", [s.lugar, s.direccion].filter(Boolean).join(" · ")],
+    ["Son para", s.motivo], ["Su historia", s.historia], ["Quiere lograr", s.objetivo], ["Las usará en", s.uso], ["Estilo", s.estilo], ["Lugar", [s.lugar, s.direccion].filter(Boolean).join(" · ")],
     ["Cantidad", s.personas], ["Algo más", s.extra], ["¿Publicar?", s.publicar], ["Correo", s.correo],
   ]
   const enlaces = String(s.enlaces || "").split(/\s+/).filter((x) => /^https?:\/\//.test(x))

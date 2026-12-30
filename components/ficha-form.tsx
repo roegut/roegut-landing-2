@@ -243,7 +243,7 @@ export function FichaForm() {
   const textos: Record<Paso, { reaccion?: string; pregunta: string; ayuda?: string }> = {
     nombre: { reaccion: "Hola, soy Javier, el fotógrafo de Roegut Lab. Quiero conocerte un poco antes de tu sesión; son unos tres minutos.", pregunta: "¿Cómo te llamas?" },
     tipo: { reaccion: `Mucho gusto${nombreCorto ? `, ${nombreCorto}` : ""}.`, pregunta: "¿Qué tipo de fotos estás buscando?" },
-    motivo: { reaccion: "Perfecto. Antes de pensar en luces y fondos, quiero entender el porqué.", pregunta: "¿Qué hay detrás de estas fotos?" },
+    motivo: { reaccion: "Perfecto. Antes de pensar en luces y fondos, quiero entender tu idea.", pregunta: "Estas fotos son para…" },
     historia: { reaccion: motivo?.reaccion, pregunta: motivo?.historia?.pregunta || "Cuéntame tu historia", ayuda: motivo?.historia?.ayuda },
     logro: { reaccion: soloRedes ? motivo?.reaccion : "Gracias por contármelo. Ya me voy haciendo una idea.", pregunta: motivo?.logro.pregunta || "¿Qué quieres lograr?", ayuda: motivo?.logro.ayuda },
     usos: { reaccion: "Eso me ayuda mucho a pensar las tomas.", pregunta: "¿Dónde las vas a usar?", ayuda: "Marca todas las que quieras." },
