@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { motion } from "framer-motion"
 import { MessageCircle } from "lucide-react"
 
@@ -74,6 +75,19 @@ export function Contact() {
                 <span>{channel.value}</span>
               </a>
             ))}
+          </div>
+
+          <div>
+            <p className="text-muted-foreground max-w-sm">
+              ¿Ya sabes qué quieres? Llena tu ficha: subes tus referencias, me cuentas para qué son las fotos y
+              eliges fecha.
+            </p>
+            <Link
+              href="/ficha"
+              className="mt-4 inline-flex items-center justify-center text-xs uppercase tracking-widest border border-foreground/40 px-6 py-3.5 hover:border-foreground transition-colors"
+            >
+              Llenar mi ficha de sesión
+            </Link>
           </div>
         </motion.div>
 
