@@ -22,33 +22,33 @@ export const SOLO_REDES = "Renovar mis redes"
 
 export const MOTIVOS: Motivo[] = [
   {
-    valor: "Apoyar una causa",
-    detalle: "Una ONG, un colectivo o un proyecto social",
-    reaccion: "Qué bueno. Un proyecto así merece contarse bien, y para eso necesito conocerlo.",
+    valor: "Contar un proyecto",
+    detalle: "Un colectivo, un equipo o algo de tu barrio",
+    reaccion: "Qué bueno. Para contarlo bien en fotos, primero quiero conocerlo.",
     historia: {
-      pregunta: "Cuéntame de su causa",
-      ayuda: "Quiénes son, a quiénes acompañan y cómo empezó todo. Mientras más me cuentes, mejor puedo contarlo en fotos.",
-      ejemplo: "Ej.: somos ocho amigas que trabajamos con una ONG llevando talleres de arte a niños de Carabayllo…",
+      pregunta: "Cuéntame del proyecto",
+      ayuda: "Quiénes son, qué hacen y cómo empezó todo. Mientras más me cuentes, mejor.",
+      ejemplo: "Ej.: somos ocho amigos que pintamos murales con los vecinos de Barrios Altos…",
     },
     logro: {
       pregunta: "¿Qué quieres que pase cuando la gente vea las fotos?",
-      ayuda: "Que donen, que se sumen, que los conozcan, que alguien les abra una puerta.",
-      ejemplo: "Ej.: que más voluntarios se animen a inscribirse este verano",
+      ayuda: "Que se sumen, que los conozcan, que alguien les abra una puerta.",
+      ejemplo: "Ej.: que más gente del barrio se anime a participar este verano",
     },
   },
   {
-    valor: "Mostrar mi marca",
-    detalle: "Un negocio, un producto o un emprendimiento",
-    reaccion: "Buenísimo. Una marca se fotografía mejor cuando uno entiende de dónde viene.",
+    valor: "Mostrar mi marca o local",
+    detalle: "Un restaurante, una tienda o un emprendimiento",
+    reaccion: "Buenísimo. Un negocio se fotografía mejor cuando uno entiende de dónde viene.",
     historia: {
-      pregunta: "Cuéntame de tu marca",
+      pregunta: "Cuéntame de tu negocio",
       ayuda: "Qué haces, por qué empezaste y qué te hace distinto a los demás.",
-      ejemplo: "Ej.: hago cerámica con mi mamá desde la pandemia y ahora queremos entrar a tiendas…",
+      ejemplo: "Ej.: abrí una cafetería en Barranco con mi hermano y todo lo hacemos en casa…",
     },
     logro: {
       pregunta: "¿Qué quieres que pase con estas fotos?",
       ayuda: "Piensa en el cliente o la oportunidad que buscas.",
-      ejemplo: "Ej.: que una tienda de diseño nos tome en serio cuando mandemos el catálogo",
+      ejemplo: "Ej.: que quien vea la carta en Instagram se anime a venir",
     },
   },
   {
