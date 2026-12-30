@@ -23,17 +23,17 @@ export const SOLO_REDES = "Renovar mis redes"
 export const MOTIVOS: Motivo[] = [
   {
     valor: "Contar un proyecto",
-    detalle: "Un colectivo, un equipo o algo de tu barrio",
+    detalle: "Arte, performance o una obra en proceso",
     reaccion: "Qué bueno. Para contarlo bien en fotos, primero quiero conocerlo.",
     historia: {
       pregunta: "Cuéntame del proyecto",
-      ayuda: "Quiénes son, qué hacen y cómo empezó todo. Mientras más me cuentes, mejor.",
-      ejemplo: "Ej.: somos ocho amigos que pintamos murales con los vecinos de Barrios Altos…",
+      ayuda: "De qué trata, quiénes participan y cómo nació la idea. Mientras más me cuentes, mejor.",
+      ejemplo: "Ej.: es una performance sobre la memoria que presento en marzo con dos bailarinas…",
     },
     logro: {
       pregunta: "¿Qué quieres que pase cuando la gente vea las fotos?",
-      ayuda: "Que se sumen, que los conozcan, que alguien les abra una puerta.",
-      ejemplo: "Ej.: que más gente del barrio se anime a participar este verano",
+      ayuda: "Que entiendan la obra, que llegue a una exposición o que alguien te abra una puerta.",
+      ejemplo: "Ej.: mandarla a una convocatoria y que se entienda la idea sin verla en vivo",
     },
   },
   {
@@ -53,7 +53,7 @@ export const MOTIVOS: Motivo[] = [
   },
   {
     valor: "Impulsar mi carrera",
-    detalle: "Actuación, música, arte o vida profesional",
+    detalle: "Actuación, música o vida profesional",
     reaccion: "Me interesa. Aquí la foto tiene que decir quién eres antes que tú.",
     historia: {
       pregunta: "Cuéntame en qué andas",
@@ -62,7 +62,7 @@ export const MOTIVOS: Motivo[] = [
     },
     logro: {
       pregunta: "¿Qué puerta quieres abrir con estas fotos?",
-      ayuda: "Un papel, una nota de prensa, una galería, un público nuevo.",
+      ayuda: "Un papel, una nota de prensa, un mejor trabajo, un público nuevo.",
       ejemplo: "Ej.: que me llamen para papeles dramáticos",
     },
   },
