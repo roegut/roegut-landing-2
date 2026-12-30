@@ -63,7 +63,9 @@ export function Panel() {
   }, [])
 
   useEffect(() => {
-    setAbierta(new URLSearchParams(window.location.search).get("s") || "")
+    const q = new URLSearchParams(window.location.search)
+    setAbierta(q.get("s") || "")
+    if (q.get("v") === "clientes") setVista("clientes")
     let guardada = ""
     try { guardada = localStorage.getItem(LLAVE) || "" } catch {}
     if (guardada) cargar(guardada)
@@ -117,7 +119,7 @@ export function Panel() {
       {vista === "sesiones" ? (
         <Sesiones sesiones={sesiones} abierta={abierta} setAbierta={setAbierta} guardar={guardarSesion} alConfirmar={(s) => { const c = clientes.find((x) => x.clave === s.whatsapp); if (c) guardarCliente({ clave: c.clave, etapa: "reservado" }) }} />
       ) : (
-        <Clientes clientes={clientes} guardar={guardarCliente} />
+        <Clientes clientes={clientes} guardar={guardarCliente} clave={k} />
       )}
     </div>
   )
@@ -240,7 +242,50 @@ function Detalle({ original, todas, guardar, alConfirmar, aviso, setAviso }: { o
   )
 }
 
-function Clientes({ clientes, guardar }: { clientes: Cliente[]; guardar: (c: Partial<Cliente>) => Promise<any> }) {
+const DISTRITOS = ["Barranco", "Miraflores", "Cercado de Lima", "Jesús María", "Pueblo Libre"]
+
+/** Lanza el Radar de n8n. Tarda un par de minutos y avisa por Telegram al terminar. */
+function Radar({ clave }: { clave: string }) {
+  const [tipo, setTipo] = useState("Gastronómica")
+  const [distrito, setDistrito] = useState("Barranco")
+  const [aviso, setAviso] = useState("")
+  const [ocupado, setOcupado] = useState(false)
+  const buscar = async () => {
+    setOcupado(true)
+    setAviso("")
+    const f = new FormData()
+    f.append("k", clave)
+    f.append("datos", JSON.stringify({ tipo, distrito }))
+    const r = await enviarAlBot("roegut-radar", f)
+    setOcupado(false)
+    setAviso(r.ok ? "Buscando. En unos 2 minutos te aviso por Telegram; luego toca actualizar." : r.error || "No se pudo buscar.")
+  }
+  return (
+    <section className="border border-foreground/25 p-4 mb-6">
+      <h2 className="text-lg font-medium">Radar</h2>
+      <p className="text-sm text-muted-foreground mt-1">Busca solo de lunes a viernes a las 9 am. También puedes pedirle ahora.</p>
+      <div className="mt-4 grid sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
+        <label>
+          <span className={rotulo}>Qué buscar</span>
+          <select className={campo} value={tipo} onChange={(e) => setTipo(e.target.value)}>
+            <option value="Gastronómica">Restaurantes, bares y cafés</option>
+            <option value="Producto">Tiendas y marcas</option>
+          </select>
+        </label>
+        <label>
+          <span className={rotulo}>Distrito</span>
+          <select className={campo} value={distrito} onChange={(e) => setDistrito(e.target.value)}>
+            {DISTRITOS.map((d) => <option key={d}>{d}</option>)}
+          </select>
+        </label>
+        <button className={botonFuerte} disabled={ocupado} onClick={buscar}>{ocupado ? "Enviando…" : "Buscar ahora"}</button>
+      </div>
+      <p role="status" className="text-sm mt-3 empty:hidden">{aviso}</p>
+    </section>
+  )
+}
+
+function Clientes({ clientes, guardar, clave }: { clientes: Cliente[]; guardar: (c: Partial<Cliente>) => Promise<any>; clave: string }) {
   const [filtro, setFiltro] = useState("")
   const [busca, setBusca] = useState("")
   const [abierto, setAbierto] = useState("")
@@ -253,6 +298,7 @@ function Clientes({ clientes, guardar }: { clientes: Cliente[]; guardar: (c: Par
 
   return (
     <div className="mt-8">
+      <Radar clave={clave} />
       <div className="flex gap-2">
         <input aria-label="Buscar cliente" className={campo} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nombre, distrito…" />
         <button className={`${boton} shrink-0`} onClick={() => setNuevo(!nuevo)}>{nuevo ? "Cerrar" : "Agregar"}</button>
